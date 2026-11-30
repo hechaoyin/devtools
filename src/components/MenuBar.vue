@@ -7,6 +7,7 @@ import { useWindowsStore } from '@/stores/windows'
 import { useAppsStore } from '@/stores/apps'
 import { useUiStore, type MenuItem } from '@/stores/ui'
 import { useGroupsStore } from '@/stores/groups'
+import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 import { useActions } from '@/lib/actions'
 
@@ -15,6 +16,7 @@ const apps = useAppsStore()
 const ui = useUiStore()
 const settings = useSettingsStore()
 const groups = useGroupsStore()
+const desktop = useDesktopStore()
 const { launch, openManager, openSettings } = useActions()
 
 const now = useClock()
@@ -100,6 +102,10 @@ const menus = computed<{ id: string; label: string; bold?: boolean; items: MenuI
     label: '视图',
     items: [
       { label: 'Launchpad', shortcut: 'Ctrl K', action: ui.toggleLaunchpad },
+      { separator: true },
+      { label: '整理图标：从左到右', action: () => desktop.arrange('row') },
+      { label: '整理图标：从上到下', action: () => desktop.arrange('column') },
+      { separator: true },
       { label: settings.isDark ? '切换到浅色模式' : '切换到深色模式', action: settings.toggleTheme },
       { label: '进入/退出全屏', action: fullscreen },
     ],

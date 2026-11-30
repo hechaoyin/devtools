@@ -8,3 +8,8 @@ export const GROUP_W = 96
 export const GROUP_H = 104
 export const GROUP_ICON = 64
 export const GROUP_NAME_MAX = 24
+
+/** 整理图标：距屏幕边缘的边距，以及图标格子之间的间距 */
+export const ARRANGE_MARGIN = 24
+export const ARRANGE_GAP_X = 14
+export const ARRANGE_GAP_Y = 10
