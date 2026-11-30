@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowLeft } from 'lucide-vue-next'
+import { ArrowLeft, X } from 'lucide-vue-next'
 import AppIcon from './AppIcon.vue'
 import CustomToolView from './CustomToolView.vue'
 import ToolNotice from './ToolNotice.vue'
@@ -17,16 +17,33 @@ const app = computed(() => apps.resolveInstalled(props.link.toolId))
 const content = computed(() => (app.value?.loader ? defineAsyncComponent(app.value.loader) : null))
 
 const HIDE_DELAY = 2600
+const EDGE_ZONE = 14
 const visible = ref(true)
 const hovering = ref(false)
+const dismissed = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
-function wake() {
+function show() {
   visible.value = true
   clearTimeout(timer)
   timer = setTimeout(() => {
     if (!hovering.value) visible.value = false
   }, HIDE_DELAY)
+}
+/** 悬停、键盘聚焦等被动唤出；用户关闭细栏后不再自动弹出 */
+function wake() {
+  if (!dismissed.value) show()
+}
+/** 点击小横线、按 Alt / Esc 等主动唤出，同时取消「已关闭」 */
+function summon() {
+  dismissed.value = false
+  show()
+}
+function dismiss() {
+  dismissed.value = true
+  hovering.value = false
+  clearTimeout(timer)
+  visible.value = false
 }
 function enter() {
   hovering.value = true
@@ -47,20 +64,20 @@ watch(
 )
 
 function onMove(e: MouseEvent) {
-  if (e.clientY < 56) wake()
+  if (e.clientY <= EDGE_ZONE) wake()
 }
 function onKey(e: KeyboardEvent) {
-  if (e.altKey || e.key === 'Escape') wake()
+  if (e.altKey || e.key === 'Escape') summon()
 }
 
 onMounted(() => {
   wake()
-  window.addEventListener('mousemove', onMove, { passive: true })
+  window.addEventListener('mousemove', onMove, { passive: true, capture: true })
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
-  window.removeEventListener('mousemove', onMove)
+  window.removeEventListener('mousemove', onMove, { capture: true })
   window.removeEventListener('keydown', onKey)
   document.title = baseTitle
 })
@@ -73,16 +90,33 @@ onBeforeUnmount(() => {
       <CustomToolView v-if="app.custom" :tool="app.custom" />
       <component :is="content" v-else-if="content" />
     </div>
-    <div class="hit" data-testid="tool-mode-hit" @mouseenter="enter" @mouseleave="leave" @focusin="wake">
-      <div class="handle" :class="{ shown: !visible }" />
-      <div class="bar glass" :class="{ visible }" data-testid="tool-mode-bar">
-        <button class="back" data-testid="tool-mode-back" title="返回桌面" @click="route.clear()">
-          <ArrowLeft :size="13" :stroke-width="2.4" /> 返回桌面
-        </button>
-        <span class="sep" />
-        <AppIcon :icon="app.icon" :color="app.color" :size="18" />
-        <span class="name" data-testid="tool-mode-name">{{ app.name }}</span>
-      </div>
+    <div class="edge" data-testid="tool-mode-edge" @mouseenter="wake" @mousemove="wake">
+      <button
+        class="handle"
+        :class="{ shown: !visible }"
+        data-testid="tool-mode-handle"
+        title="显示顶部栏"
+        aria-label="显示顶部栏"
+        @click="summon"
+      />
+    </div>
+    <div
+      class="bar glass"
+      :class="{ visible }"
+      data-testid="tool-mode-bar"
+      @mouseenter="enter"
+      @mouseleave="leave"
+      @focusin="wake"
+    >
+      <button class="back" data-testid="tool-mode-back" title="返回桌面" @click="route.clear()">
+        <ArrowLeft :size="13" :stroke-width="2.4" /> 返回桌面
+      </button>
+      <span class="sep" />
+      <AppIcon :icon="app.icon" :color="app.color" :size="18" />
+      <span class="name" data-testid="tool-mode-name">{{ app.name }}</span>
+      <button class="close" data-testid="tool-mode-close" title="关闭顶部栏（点击顶部小横线或按 Esc 可再次显示）" aria-label="关闭顶部栏" @click="dismiss">
+        <X :size="12" :stroke-width="2.6" />
+      </button>
     </div>
   </div>
 </template>
@@ -99,37 +133,52 @@ onBeforeUnmount(() => {
   inset: 0;
   overflow: hidden;
 }
-.hit {
+.edge {
   position: absolute;
   top: 0;
-  left: 50%;
+  left: 0;
+  right: 0;
   z-index: 20;
-  width: 320px;
-  height: 52px;
-  transform: translateX(-50%);
+  height: 6px;
   display: flex;
   justify-content: center;
 }
 .handle {
+  all: unset;
   position: absolute;
-  top: 4px;
-  width: 44px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--text-dim);
+  top: 0;
+  width: 64px;
+  height: 16px;
+  cursor: pointer;
   opacity: 0;
   transition: opacity 0.3s;
 }
+.handle::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-dim);
+}
 .handle.shown {
-  opacity: 0.45;
+  opacity: 0.5;
+}
+.handle.shown:hover {
+  opacity: 0.9;
 }
 .bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 21;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 30px;
-  margin-top: 8px;
-  padding: 0 12px 0 6px;
+  padding: 0 6px 0 6px;
   border-radius: 15px;
   background: var(--menu-bg);
   border: 0.5px solid var(--border);
@@ -137,7 +186,7 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   color: var(--text);
   opacity: 0;
-  transform: translateY(-14px);
+  transform: translate(-50%, -14px);
   pointer-events: none;
   transition:
     opacity 0.25s,
@@ -145,7 +194,7 @@ onBeforeUnmount(() => {
 }
 .bar.visible {
   opacity: 1;
-  transform: none;
+  transform: translateX(-50%);
   pointer-events: auto;
 }
 .back {
@@ -160,6 +209,22 @@ onBeforeUnmount(() => {
 }
 .back:hover {
   background: var(--control-hover);
+}
+.close {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border-radius: 50%;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--control-hover);
+  color: var(--text);
 }
 .sep {
   width: 1px;
