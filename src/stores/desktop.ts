@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { loadJson, saveJson, STORAGE_KEYS } from '@/lib/storage'
 import { useAppsStore } from './apps'
 import { clampGroupPos, findFreeSlot, useGroupsStore } from './groups'
+import { arrangeSlots, orderByPosition, type ArrangeMode } from '@/lib/arrange'
 import type { DesktopItem } from '@/types'
 
 function sanitizeItems(raw: unknown): DesktopItem[] {
@@ -80,5 +81,17 @@ export const useDesktopStore = defineStore('desktop', () => {
     }
   }
 
-  return { items, selectedId, draggingId, has, add, remove, toggle, moveTo, reclamp, prune }
+  /** 把应用组与桌面应用图标统一整理成整齐的网格（按现有位置排序，四周留边距） */
+  function arrange(mode: ArrangeMode) {
+    const targets: { x: number; y: number }[] = [...groups.groups, ...items.value]
+    const ordered = orderByPosition(targets, mode)
+    const slots = arrangeSlots(ordered.length, groups.viewport, mode)
+    ordered.forEach((t, i) => {
+      t.x = slots[i].x
+      t.y = slots[i].y
+    })
+    groups.closePopover()
+  }
+
+  return { arrange, items, selectedId, draggingId, has, add, remove, toggle, moveTo, reclamp, prune }
 })

@@ -5,7 +5,7 @@ import { useDesktopStore } from './desktop'
 import { useGroupsStore } from './groups'
 import { useAppsStore } from './apps'
 import { STORAGE_KEYS } from '@/lib/storage'
-import { DOCK_RESERVED, GROUP_H, GROUP_W, MENU_BAR_HEIGHT } from '@/lib/layout'
+import { ARRANGE_MARGIN, DOCK_RESERVED, GROUP_H, GROUP_W, MENU_BAR_HEIGHT } from '@/lib/layout'
 
 const VP = { w: 1280, h: 800 }
 const tick = () => new Promise((r) => setTimeout(r, 20))
@@ -91,5 +91,28 @@ describe('桌面应用', () => {
     )
     const { desktop } = fresh()
     expect(desktop.items).toEqual([{ appId: 'json', x: 1, y: 40 }])
+  })
+})
+
+describe('整理图标', () => {
+  it('把应用组与桌面应用统一整理成网格，保持视觉顺序', async () => {
+    const { desktop, groups } = fresh()
+    const g = groups.create({ name: '组', at: { x: 700, y: 500 } })
+    desktop.add('json', { x: 300, y: 100 })
+    desktop.add('xml', { x: 100, y: 100 })
+    desktop.arrange('row')
+    const first = desktop.items.find((i) => i.appId === 'xml')!
+    const second = desktop.items.find((i) => i.appId === 'json')!
+    const grp = groups.get(g)!
+    expect(first).toMatchObject({ x: ARRANGE_MARGIN, y: MENU_BAR_HEIGHT + ARRANGE_MARGIN })
+    expect(second.y).toBe(first.y)
+    expect(second.x).toBeGreaterThan(first.x)
+    expect(grp.y).toBe(first.y)
+    expect(grp.x).toBeGreaterThan(second.x)
+    desktop.arrange('column')
+    expect(desktop.items.find((i) => i.appId === 'xml')).toMatchObject({ x: ARRANGE_MARGIN, y: MENU_BAR_HEIGHT + ARRANGE_MARGIN })
+    expect(groups.get(g)!.x).toBe(ARRANGE_MARGIN)
+    await tick()
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.desktop)!).items[0].x).toBe(desktop.items[0].x)
   })
 })
