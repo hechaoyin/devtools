@@ -94,6 +94,7 @@ function end(e: PointerEvent) {
   >
     <header
       class="titlebar"
+      @contextmenu.prevent
       @pointerdown="begin($event, 'move')"
       @pointermove="move"
       @pointerup="end"

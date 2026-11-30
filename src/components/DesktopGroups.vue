@@ -3,11 +3,20 @@ import { watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import GroupIcon from './GroupIcon.vue'
 import { useGroupsStore } from '@/stores/groups'
+import { useDesktopStore } from '@/stores/desktop'
 
 const store = useGroupsStore()
+const desktop = useDesktopStore()
 const size = useWindowSize()
 
-watch([size.width, size.height], ([w, h]) => store.setViewport({ w, h }), { immediate: true })
+watch(
+  [size.width, size.height],
+  ([w, h]) => {
+    store.setViewport({ w, h })
+    desktop.reclamp()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

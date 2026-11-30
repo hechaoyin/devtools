@@ -23,6 +23,7 @@ export type ManagerTab = 'installed' | 'store' | 'custom'
 export const useUiStore = defineStore('ui', () => {
   const launchpadOpen = ref(false)
   const aboutOpen = ref(false)
+  const desktopPickerOpen = ref(false)
   const confirm = ref<ConfirmRequest | null>(null)
   const contextMenu = ref<{ x: number; y: number; items: MenuItem[] } | null>(null)
   /** 供应用管理器消费的一次性意图（例如菜单栏触发“新建自定义工具”） */
@@ -47,6 +48,7 @@ export const useUiStore = defineStore('ui', () => {
   return {
     launchpadOpen,
     aboutOpen,
+    desktopPickerOpen,
     confirm,
     contextMenu,
     managerIntent,

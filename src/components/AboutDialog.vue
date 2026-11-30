@@ -8,7 +8,7 @@ const ui = useUiStore()
 
 <template>
   <Transition name="fade">
-    <div v-if="ui.aboutOpen" class="overlay" @mousedown.self="ui.aboutOpen = false">
+    <div v-if="ui.aboutOpen" class="overlay" @mousedown.self="ui.aboutOpen = false" @contextmenu.prevent>
       <div class="dialog glass" role="dialog" aria-label="关于工具箱">
         <AppIcon :icon="LayoutGrid" color="indigo" :size="72" />
         <h2>工具箱</h2>
