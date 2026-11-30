@@ -17,7 +17,7 @@ const ui = useUiStore()
 const settings = useSettingsStore()
 const groups = useGroupsStore()
 const desktop = useDesktopStore()
-const { launch, openManager, openSettings } = useActions()
+const { launch, openManager, openSettings, openToolMode, copyToolModeLink } = useActions()
 
 const now = useClock()
 const clock = useDateFormat(now, 'M月D日 ddd HH:mm', { locales: 'zh-CN' })
@@ -36,6 +36,7 @@ function fullscreen() {
 }
 
 const hasFocus = computed(() => !!focusedApp.value)
+const canToolMode = computed(() => !!focusedApp.value && focusedApp.value.kind !== 'system')
 
 const menus = computed<{ id: string; label: string; bold?: boolean; items: MenuItem[] }[]>(() => [
   {
@@ -82,6 +83,17 @@ const menus = computed<{ id: string; label: string; bold?: boolean; items: MenuI
       { label: '最小化', disabled: !hasFocus.value, action: () => windows.focusedId && windows.minimize(windows.focusedId) },
       { label: '缩放', disabled: !hasFocus.value, action: () => windows.focusedId && windows.toggleMaximize(windows.focusedId) },
       { label: '关闭窗口', disabled: !hasFocus.value, action: () => windows.focusedId && windows.close(windows.focusedId) },
+      { separator: true },
+      {
+        label: '以纯工具模式打开',
+        disabled: !canToolMode.value,
+        action: () => windows.focusedId && openToolMode(windows.focusedId),
+      },
+      {
+        label: '复制纯工具模式链接',
+        disabled: !canToolMode.value,
+        action: () => windows.focusedId && copyToolModeLink(windows.focusedId),
+      },
       { separator: true },
       { label: '全部最小化', disabled: !windows.windows.length, action: windows.minimizeAll },
       { label: '全部关闭', disabled: !windows.windows.length, action: windows.closeAll },

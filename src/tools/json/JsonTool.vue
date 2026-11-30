@@ -4,7 +4,7 @@ import { useClipboard, useLocalStorage } from '@vueuse/core'
 import { Check, Copy } from 'lucide-vue-next'
 import EditorPane from '@/components/EditorPane.vue'
 import CodeEditor from '@/components/CodeEditor.vue'
-import { useActions } from '@/lib/actions'
+import { useLaunch } from '@/lib/launch'
 import { sendToXmlTool } from '@/tools/xml/handoff'
 import JsonErrorView from './JsonErrorView.vue'
 import JsonTree from './JsonTree.vue'
@@ -15,7 +15,7 @@ import type { JsonError, JsonResult, LenientFormat } from './types'
 
 const SAMPLE = '{"name":"工具箱","tags":["json","xml"],"nested":{"ok":true,"n":1.5,"empty":null}}'
 
-const { launch } = useActions()
+const launch = useLaunch()
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 
 const input = ref(SAMPLE)

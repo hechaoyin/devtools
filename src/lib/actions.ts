@@ -3,6 +3,8 @@ import { useGroupsStore } from '@/stores/groups'
 import { useDesktopStore } from '@/stores/desktop'
 import { useWindowsStore } from '@/stores/windows'
 import { useUiStore, type MenuItem } from '@/stores/ui'
+import { buildToolUrl } from '@/lib/deeplink'
+import { copyText } from '@/lib/clipboard'
 
 export function useActions() {
   const apps = useAppsStore()
@@ -24,6 +26,43 @@ export function useActions() {
   }
 
   const openSettings = () => launch(SETTINGS_ID)
+
+  /** 纯工具模式只对内置与自定义工具开放，系统应用（应用管理器、设置）不支持 */
+  const supportsToolMode = (appId: string) => {
+    const app = apps.resolve(appId)
+    return !!app && app.kind !== 'system'
+  }
+
+  function openToolMode(appId: string) {
+    if (!supportsToolMode(appId)) return
+    const win = window.open(buildToolUrl(appId, 'app'), '_blank', 'noopener')
+    if (!win) ui.showToast('浏览器拦截了新标签页，请允许弹出窗口后重试')
+  }
+
+  async function copyToolModeLink(appId: string) {
+    if (!supportsToolMode(appId)) return
+    const ok = await copyText(buildToolUrl(appId, 'app'))
+    ui.showToast(ok ? '已复制纯工具模式链接' : '复制失败，请检查浏览器的剪贴板权限')
+  }
+
+  function toolModeItems(appId: string): MenuItem[] {
+    if (!supportsToolMode(appId)) return []
+    return [
+      { label: '以纯工具模式打开', action: () => openToolMode(appId) },
+      { label: '复制纯工具模式链接', action: () => copyToolModeLink(appId) },
+    ]
+  }
+
+  function windowContextMenu(appId: string): MenuItem[] {
+    const win = windows.get(appId)
+    const tool = toolModeItems(appId)
+    return [
+      { label: '最小化', action: () => windows.minimize(appId) },
+      { label: win?.maximized ? '还原' : '最大化', action: () => windows.toggleMaximize(appId) },
+      { label: '关闭', action: () => windows.close(appId) },
+      ...(tool.length ? [{ separator: true } as MenuItem, ...tool] : []),
+    ]
+  }
 
   function appContextMenu(appId: string): MenuItem[] {
     const app = apps.resolve(appId)
@@ -50,6 +89,7 @@ export function useActions() {
         label: '在应用管理器中显示',
         action: () => openManager('installed'),
       })
+      items.push({ separator: true }, ...toolModeItems(appId))
     }
     return items
   }
@@ -88,6 +128,8 @@ export function useActions() {
       },
       { separator: true },
       { label: '从组中移除', action: () => groups.removeApp(groupId, appId) },
+      { separator: true },
+      ...toolModeItems(appId),
     ]
   }
 
@@ -98,8 +140,10 @@ export function useActions() {
       { label: '从桌面移除', action: () => desktop.remove(appId) },
       { label: apps.isPinned(appId) ? '从 Dock 中移除' : '保留在 Dock 中', action: () => apps.togglePin(appId) },
       { label: '在应用管理器中显示', action: () => openManager('installed') },
+      { separator: true },
+      ...toolModeItems(appId),
     ]
   }
 
-  return { launch, desktopItemContextMenu, openManager, openSettings, appContextMenu, deleteGroup, groupContextMenu, groupAppContextMenu }
+  return { launch, openToolMode, copyToolModeLink, toolModeItems, windowContextMenu, desktopItemContextMenu, openManager, openSettings, appContextMenu, deleteGroup, groupContextMenu, groupAppContextMenu }
 }
