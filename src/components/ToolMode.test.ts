@@ -130,52 +130,44 @@ describe('桌面直达链接 #/tool/<id>', () => {
   })
 })
 
-describe('纯工具模式顶部细栏', () => {
+describe('纯工具模式顶部细栏（默认关闭）', () => {
   const bar = () => $('[data-testid=tool-mode-bar]')!
+  const isShown = () => bar().classList.contains('visible')
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-  it('自动淡出后，鼠标移到顶部边缘区域会再次弹出', async () => {
+  it('默认隐藏，悬停顶部不会弹出', async () => {
     await mountAt('#/tool/hash?mode=app')
-    expect(bar().classList.contains('visible')).toBe(true)
-    await wait(2800)
-    expect(bar().classList.contains('visible')).toBe(false)
-    $('[data-testid=tool-mode-edge]')!.dispatchEvent(new MouseEvent('mouseenter'))
-    await nextTick()
-    expect(bar().classList.contains('visible')).toBe(true)
-  })
-
-  it('点击小横线弹出细栏', async () => {
-    await mountAt('#/tool/hash?mode=app')
-    await wait(2800)
-    expect(bar().classList.contains('visible')).toBe(false)
-    $('[data-testid=tool-mode-handle]')!.click()
-    await nextTick()
-    expect(bar().classList.contains('visible')).toBe(true)
-  })
-
-  it('关闭按钮收起细栏，之后悬停不再弹出，点击小横线或按 Esc 恢复', async () => {
-    await mountAt('#/tool/hash?mode=app')
-    $('[data-testid=tool-mode-close]')!.click()
-    await nextTick()
-    expect(bar().classList.contains('visible')).toBe(false)
+    expect(isShown()).toBe(false)
     $('[data-testid=tool-mode-edge]')!.dispatchEvent(new MouseEvent('mouseenter'))
     window.dispatchEvent(new MouseEvent('mousemove', { clientY: 2 }))
     await nextTick()
-    expect(bar().classList.contains('visible')).toBe(false)
-    $('[data-testid=tool-mode-handle]')!.click()
-    await nextTick()
-    expect(bar().classList.contains('visible')).toBe(true)
-    $('[data-testid=tool-mode-close]')!.click()
-    await nextTick()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await nextTick()
-    expect(bar().classList.contains('visible')).toBe(true)
+    expect(isShown()).toBe(false)
   })
 
-  it('关闭细栏不影响返回桌面等其他行为', async () => {
+  it('点击小横线或按 Esc 弹出，之后会自动淡出', async () => {
     await mountAt('#/tool/hash?mode=app')
+    $('[data-testid=tool-mode-handle]')!.click()
+    await nextTick()
+    expect(isShown()).toBe(true)
+    await wait(2800)
+    expect(isShown()).toBe(false)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(isShown()).toBe(true)
+  })
+
+  it('弹出后悬停顶部保持可用；点关闭按钮后再次回到不再悬停弹出', async () => {
+    await mountAt('#/tool/hash?mode=app')
+    $('[data-testid=tool-mode-handle]')!.click()
+    await nextTick()
+    $('[data-testid=tool-mode-edge]')!.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(isShown()).toBe(true)
     $('[data-testid=tool-mode-close]')!.click()
     await nextTick()
-    expect($('[data-testid=tool-mode]')).not.toBeNull()
+    expect(isShown()).toBe(false)
+    $('[data-testid=tool-mode-edge]')!.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(isShown()).toBe(false)
   })
 })
