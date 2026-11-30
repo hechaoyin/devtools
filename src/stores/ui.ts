@@ -29,6 +29,14 @@ export const useUiStore = defineStore('ui', () => {
   /** 供应用管理器消费的一次性意图（例如菜单栏触发“新建自定义工具”） */
   const managerIntent = ref<{ tab?: ManagerTab; action?: 'new' | 'import' | 'export'; nonce: number } | null>(null)
 
+  const toast = ref<{ id: number; text: string } | null>(null)
+  let toastTimer: ReturnType<typeof setTimeout> | undefined
+  function showToast(text: string, ms = 2200) {
+    clearTimeout(toastTimer)
+    toast.value = { id: Date.now(), text }
+    toastTimer = setTimeout(() => (toast.value = null), ms)
+  }
+
   const openLaunchpad = () => (launchpadOpen.value = true)
   const closeLaunchpad = () => (launchpadOpen.value = false)
   const toggleLaunchpad = () => (launchpadOpen.value = !launchpadOpen.value)
@@ -52,6 +60,8 @@ export const useUiStore = defineStore('ui', () => {
     confirm,
     contextMenu,
     managerIntent,
+    toast,
+    showToast,
     openLaunchpad,
     closeLaunchpad,
     toggleLaunchpad,

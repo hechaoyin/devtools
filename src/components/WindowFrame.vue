@@ -5,10 +5,19 @@ import AppIcon from './AppIcon.vue'
 import CustomToolView from './CustomToolView.vue'
 import { useWindowsStore, maximizedRect, type Rect } from '@/stores/windows'
 import { MENU_BAR_HEIGHT } from '@/lib/layout'
+import { useActions } from '@/lib/actions'
+import { useUiStore } from '@/stores/ui'
 import type { AppDef, WindowState } from '@/types'
 
 const props = defineProps<{ win: WindowState; app: AppDef; focused: boolean }>()
 const store = useWindowsStore()
+const ui = useUiStore()
+const { windowContextMenu } = useActions()
+
+function onTitleMenu(e: MouseEvent) {
+  store.focus(props.win.appId)
+  ui.showContextMenu(e.clientX, e.clientY, windowContextMenu(props.win.appId))
+}
 
 const content = computed(() => (props.app.loader ? defineAsyncComponent(props.app.loader) : null))
 
@@ -94,7 +103,7 @@ function end(e: PointerEvent) {
   >
     <header
       class="titlebar"
-      @contextmenu.prevent
+      @contextmenu.prevent="onTitleMenu"
       @pointerdown="begin($event, 'move')"
       @pointermove="move"
       @pointerup="end"

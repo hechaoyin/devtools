@@ -108,6 +108,13 @@ export const useAppsStore = defineStore('apps', () => {
     return custom ? customToDef(custom) : builtinToDef(id)
   }
 
+  /** 仅当应用可用（系统应用、自定义工具、已安装的内置工具）时返回，用于链接直达等场景 */
+  function resolveInstalled(id: string): AppDef | undefined {
+    const app = resolve(id)
+    if (!app) return undefined
+    return app.kind === 'builtin' && !order.value.includes(id) ? undefined : app
+  }
+
   /** 已安装的工具（按用户排序），不含系统应用 */
   const installedApps = computed(() => order.value.map(resolve).filter((a): a is AppDef => !!a))
   /** Dock 中固定的工具 */
@@ -193,6 +200,7 @@ export const useAppsStore = defineStore('apps', () => {
     availableBuiltins,
     allBuiltins,
     resolve,
+    resolveInstalled,
     isInstalled,
     isPinned,
     install,
