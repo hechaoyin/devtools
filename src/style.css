@@ -110,6 +110,9 @@ body {
 .btn-icon {
   padding: 4px 6px;
 }
+.btn-icon.active {
+  color: var(--accent);
+}
 
 .field {
   width: 100%;

@@ -20,4 +20,5 @@ export const STORAGE_KEYS = {
   windows: 'toolbox:windows:v1',
   settings: 'toolbox:settings:v1',
   groups: 'toolbox:groups:v1',
+  desktop: 'toolbox:desktop:v1',
 } as const

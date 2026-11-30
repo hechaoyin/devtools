@@ -65,3 +65,10 @@ export interface AppGroup {
   x: number
   y: number
 }
+
+/** 直接放在桌面上的应用快捷方式 */
+export interface DesktopItem {
+  appId: string
+  x: number
+  y: number
+}

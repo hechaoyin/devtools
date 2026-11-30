@@ -4,6 +4,7 @@ import { loadJson, saveJson, STORAGE_KEYS } from '@/lib/storage'
 import { DOCK_RESERVED, GROUP_H, GROUP_NAME_MAX, GROUP_W, MENU_BAR_HEIGHT } from '@/lib/layout'
 import { useAppsStore } from './apps'
 import { useUiStore } from './ui'
+import { useDesktopStore } from './desktop'
 import type { AppGroup } from '@/types'
 
 export interface Viewport {
@@ -125,7 +126,7 @@ export const useGroupsStore = defineStore('groups', () => {
   function create(opts: { name?: string; at?: { x: number; y: number }; appIds?: string[] } = {}): string {
     const pos = opts.at
       ? clampGroupPos(opts.at.x - GROUP_W / 2, opts.at.y - GROUP_H / 3, viewport.value)
-      : findFreeSlot(groups.value, viewport.value)
+      : findFreeSlot([...groups.value, ...useDesktopStore().items], viewport.value)
     const group: AppGroup = {
       id: newId(),
       name: normalizeName(opts.name ?? '') || uniqueName('新建组'),

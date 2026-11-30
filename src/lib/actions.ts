@@ -1,5 +1,6 @@
 import { useAppsStore, APP_MANAGER_ID, SETTINGS_ID } from '@/stores/apps'
 import { useGroupsStore } from '@/stores/groups'
+import { useDesktopStore } from '@/stores/desktop'
 import { useWindowsStore } from '@/stores/windows'
 import { useUiStore, type MenuItem } from '@/stores/ui'
 
@@ -8,6 +9,7 @@ export function useActions() {
   const windows = useWindowsStore()
   const ui = useUiStore()
   const groups = useGroupsStore()
+  const desktop = useDesktopStore()
 
   function launch(appId: string) {
     const app = apps.resolve(appId)
@@ -39,6 +41,10 @@ export function useActions() {
       items.push({
         label: apps.isPinned(appId) ? '从 Dock 中移除' : '保留在 Dock 中',
         action: () => apps.togglePin(appId),
+      })
+      items.push({
+        label: desktop.has(appId) ? '从桌面移除' : '添加到桌面',
+        action: () => desktop.toggle(appId),
       })
       items.push({
         label: '在应用管理器中显示',
@@ -85,5 +91,15 @@ export function useActions() {
     ]
   }
 
-  return { launch, openManager, openSettings, appContextMenu, deleteGroup, groupContextMenu, groupAppContextMenu }
+  function desktopItemContextMenu(appId: string): MenuItem[] {
+    return [
+      { label: '打开', action: () => launch(appId) },
+      { separator: true },
+      { label: '从桌面移除', action: () => desktop.remove(appId) },
+      { label: apps.isPinned(appId) ? '从 Dock 中移除' : '保留在 Dock 中', action: () => apps.togglePin(appId) },
+      { label: '在应用管理器中显示', action: () => openManager('installed') },
+    ]
+  }
+
+  return { launch, desktopItemContextMenu, openManager, openSettings, appContextMenu, deleteGroup, groupContextMenu, groupAppContextMenu }
 }

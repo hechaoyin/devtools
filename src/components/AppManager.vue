@@ -6,6 +6,7 @@ import {
   Download,
   GripVertical,
   LayoutList,
+  Monitor,
   Pencil,
   Pin,
   PinOff,
@@ -18,12 +19,14 @@ import {
 import AppIcon from './AppIcon.vue'
 import CustomToolDialog from './CustomToolDialog.vue'
 import { useAppsStore } from '@/stores/apps'
+import { useDesktopStore } from '@/stores/desktop'
 import { useUiStore, type ManagerTab } from '@/stores/ui'
 import { useActions } from '@/lib/actions'
 import { useWindowsStore } from '@/stores/windows'
 import type { CustomTool } from '@/types'
 
 const apps = useAppsStore()
+const desktop = useDesktopStore()
 const ui = useUiStore()
 const windows = useWindowsStore()
 const { launch } = useActions()
@@ -153,6 +156,9 @@ const tabs: { id: ManagerTab; label: string; icon: typeof Store }[] = [
                 <Pin v-if="apps.isPinned(app.id)" :size="13" />
                 <PinOff v-else :size="13" />
               </button>
+              <button class="btn btn-icon" :class="{ active: desktop.has(app.id) }" :title="desktop.has(app.id) ? '从桌面移除' : '添加到桌面'" data-op="desktop" @click="desktop.toggle(app.id)">
+                <Monitor :size="13" />
+              </button>
               <button class="btn" @click="launch(app.id)">打开</button>
               <button v-if="app.kind === 'builtin'" class="btn btn-danger" data-op="uninstall" @click="uninstall(app.id, app.name)">卸载</button>
               <template v-else>
@@ -178,6 +184,9 @@ const tabs: { id: ManagerTab; label: string; icon: typeof Store }[] = [
             </div>
             <button v-if="!apps.isInstalled(app.id)" class="btn btn-primary" data-op="install" @click="apps.install(app.id)">安装</button>
             <div v-else class="installed-ops">
+              <button class="btn btn-icon" :class="{ active: desktop.has(app.id) }" :title="desktop.has(app.id) ? '从桌面移除' : '添加到桌面'" data-op="desktop" @click="desktop.toggle(app.id)">
+                <Monitor :size="13" />
+              </button>
               <button class="btn" @click="launch(app.id)">打开</button>
               <button class="btn btn-danger" data-op="uninstall" @click="uninstall(app.id, app.name)">卸载</button>
             </div>
