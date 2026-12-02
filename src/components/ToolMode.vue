@@ -18,9 +18,9 @@ const content = computed(() => (app.value?.loader ? defineAsyncComponent(app.val
 
 const HIDE_DELAY = 2600
 const EDGE_ZONE = 14
-const visible = ref(true)
+const visible = ref(false)
 const hovering = ref(false)
-const dismissed = ref(false)
+const dismissed = ref(true)
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function show() {
@@ -71,7 +71,6 @@ function onKey(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  wake()
   window.addEventListener('mousemove', onMove, { passive: true, capture: true })
   window.addEventListener('keydown', onKey)
 })
