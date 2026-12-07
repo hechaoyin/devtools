@@ -5,7 +5,10 @@ import {
   formatIso,
   formatOffset,
   parseDateString,
+  parseDateTimeParts,
   relativeTime,
+  segmentDateDigits,
+  segmentTimeDigits,
   timestampToDate,
   ZONES,
 } from './logic'
@@ -68,5 +71,48 @@ describe('timestamp logic', () => {
     expect(relativeTime(new Date(now.getTime() - 3 * 3600_000), now)).toBe('3小时前')
     expect(relativeTime(new Date(now.getTime() + 2 * 86_400_000), now)).toBe('2天后')
     expect(relativeTime(new Date(now.getTime() + 1000), now)).toBe('刚刚')
+  })
+
+  it('日期数字自动分段', () => {
+    expect(segmentDateDigits('2026')).toBe('2026')
+    expect(segmentDateDigits('202612')).toBe('2026-12')
+    expect(segmentDateDigits('20261207')).toBe('2026-12-07')
+    expect(segmentDateDigits('2026-12-07')).toBe('2026-12-07')
+    expect(segmentDateDigits('2026120799')).toBe('2026-12-07')
+  })
+
+  it('时间数字自动分段', () => {
+    expect(segmentTimeDigits('00')).toBe('00')
+    expect(segmentTimeDigits('0002')).toBe('00:02')
+    expect(segmentTimeDigits('000234')).toBe('00:02:34')
+    expect(segmentTimeDigits('00:02:34')).toBe('00:02:34')
+  })
+
+  it('粘贴日期时间拆分为日期与时间', () => {
+    expect(parseDateTimeParts('2026-12-07 00:02:34')).toEqual({
+      date: '2026-12-07',
+      time: '00:02:34',
+      hasBoth: true,
+    })
+    expect(parseDateTimeParts('2026-12-07T00:02:34')).toEqual({
+      date: '2026-12-07',
+      time: '00:02:34',
+      hasBoth: true,
+    })
+    expect(parseDateTimeParts('20261207000234')).toEqual({
+      date: '2026-12-07',
+      time: '00:02:34',
+      hasBoth: true,
+    })
+    expect(parseDateTimeParts('2026-12-07')).toEqual({
+      date: '2026-12-07',
+      time: '',
+      hasBoth: false,
+    })
+    expect(parseDateTimeParts('00:02:34')).toEqual({
+      date: '',
+      time: '00:02:34',
+      hasBoth: false,
+    })
   })
 })

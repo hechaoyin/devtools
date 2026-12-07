@@ -73,6 +73,80 @@ export function parseDateString(input: string, zone: ZoneOption): Date | null {
   return new Date(asUtc - zone.offset * 60_000)
 }
 
+/** 仅保留数字，最多 max 位 */
+export function extractDigits(input: string, max: number): string {
+  return input.replace(/\D/g, '').slice(0, max)
+}
+
+/** 将数字串按 YYYY-MM-DD 自动分段（满 4 位年后接月、日） */
+export function segmentDateDigits(digits: string): string {
+  const d = extractDigits(digits, 8)
+  if (d.length <= 4) return d
+  if (d.length <= 6) return `${d.slice(0, 4)}-${d.slice(4)}`
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`
+}
+
+/** 将数字串按 HH:mm:ss 自动分段 */
+export function segmentTimeDigits(digits: string): string {
+  const d = extractDigits(digits, 6)
+  if (d.length <= 2) return d
+  if (d.length <= 4) return `${d.slice(0, 2)}:${d.slice(2)}`
+  return `${d.slice(0, 2)}:${d.slice(2, 4)}:${d.slice(4)}`
+}
+
+export interface DateTimeParts {
+  date: string
+  time: string
+  /** 粘贴文本是否同时包含日期与时间 */
+  hasBoth: boolean
+}
+
+/**
+ * 从粘贴文本解析日期与时间部分。
+ * 支持 `2026-12-07 00:02:34`、`2026-12-07T00:02:34`、纯数字 `20261207000234` 等。
+ * 无法明确识别时返回 null，由调用方按字段做数字分段。
+ */
+export function parseDateTimeParts(raw: string): DateTimeParts | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  const m = DATE_RE.exec(trimmed)
+  if (m) {
+    const date = `${m[1]}-${pad(Number(m[2]))}-${pad(Number(m[3]))}`
+    if (m[4] !== undefined) {
+      return {
+        date,
+        time: `${pad(Number(m[4]))}:${pad(Number(m[5]))}:${pad(Number(m[6] ?? '0'))}`,
+        hasBoth: true,
+      }
+    }
+    return { date, time: '', hasBoth: false }
+  }
+
+  const digits = extractDigits(trimmed, 14)
+  if (digits.length >= 14) {
+    return {
+      date: segmentDateDigits(digits.slice(0, 8)),
+      time: segmentTimeDigits(digits.slice(8, 14)),
+      hasBoth: true,
+    }
+  }
+  if (digits.length === 8 && !trimmed.includes(':')) {
+    return { date: segmentDateDigits(digits), time: '', hasBoth: false }
+  }
+
+  const timeOnly = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(trimmed)
+  if (timeOnly) {
+    return {
+      date: '',
+      time: `${pad(Number(timeOnly[1]))}:${pad(Number(timeOnly[2]))}:${pad(Number(timeOnly[3] ?? '0'))}`,
+      hasBoth: false,
+    }
+  }
+
+  return null
+}
+
 export function relativeTime(date: Date, now: Date = new Date()): string {
   const diff = Math.round((date.getTime() - now.getTime()) / 1000)
   const abs = Math.abs(diff)
