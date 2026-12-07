@@ -232,6 +232,7 @@ function onTimePicked(e: Event) {
               :advance-keys="['-', 'Enter']"
               testid="date-input"
               @paste-text="(t) => applyPaste(t, 'date')"
+              @exit-forward="timeSegInputs?.focusSegment(0)"
             />
             <button class="btn btn-icon picker-btn" type="button" title="选择日期" data-testid="date-picker-btn" @click="openDatePicker">
               <Calendar :size="13" />
@@ -254,6 +255,7 @@ function onTimePicked(e: Event) {
               :advance-keys="[':', 'Enter']"
               testid="time-input"
               @paste-text="(t) => applyPaste(t, 'time')"
+              @exit-backward="dateSegInputs?.focusSegment(DATE_LAYOUT.widths.length - 1)"
             />
             <button class="btn btn-icon picker-btn" type="button" title="选择时间" data-testid="time-picker-btn" @click="openTimePicker">
               <Clock :size="13" />

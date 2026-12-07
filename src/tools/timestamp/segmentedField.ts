@@ -92,6 +92,10 @@ export interface SegmentKeyResult {
   typed: number
   /** 是否应阻止默认输入 */
   handled: boolean
+  /** 已在最后一段且应跳出本组（满位 / 分隔键 / 右方向键） */
+  exitForward?: boolean
+  /** 已在第一段且应跳出到上一组（退格清空后 / 左方向键） */
+  exitBackward?: boolean
 }
 
 /**
@@ -116,6 +120,9 @@ export function handleSegmentKey(
     if (newTyped >= width && segment < last) {
       return { parts: next, segment: segment + 1, typed: 0, handled: true }
     }
+    if (newTyped >= width && segment === last) {
+      return { parts: next, segment, typed: newTyped, handled: true, exitForward: true }
+    }
     return { parts: next, segment, typed: newTyped, handled: true }
   }
 
@@ -123,7 +130,7 @@ export function handleSegmentKey(
     if (segment < last) {
       return { parts: next, segment: segment + 1, typed: 0, handled: true }
     }
-    return { parts: next, segment, typed, handled: true }
+    return { parts: next, segment, typed, handled: true, exitForward: true }
   }
 
   if (key === 'Backspace') {
@@ -136,17 +143,17 @@ export function handleSegmentKey(
     if (segment > 0) {
       return { parts: next, segment: segment - 1, typed: 0, handled: true }
     }
-    return { parts: next, segment, typed, handled: true }
+    return { parts: next, segment, typed, handled: true, exitBackward: true }
   }
 
   if (key === 'ArrowLeft') {
     if (segment > 0) return { parts: next, segment: segment - 1, typed: 0, handled: true }
-    return { parts: next, segment, typed, handled: true }
+    return { parts: next, segment, typed, handled: true, exitBackward: true }
   }
 
   if (key === 'ArrowRight') {
     if (segment < last) return { parts: next, segment: segment + 1, typed: 0, handled: true }
-    return { parts: next, segment, typed, handled: true }
+    return { parts: next, segment, typed, handled: true, exitForward: true }
   }
 
   if (key === 'Tab') {

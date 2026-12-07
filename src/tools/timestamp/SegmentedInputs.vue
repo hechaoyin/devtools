@@ -13,6 +13,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [parts: string[]]
   pasteText: [text: string]
+  /** 最后一段输满或按跳段键 / 右方向键 */
+  exitForward: []
+  /** 第一段再退格或左方向键 */
+  exitBackward: []
 }>()
 
 const typed = ref(0)
@@ -52,6 +56,19 @@ function onKeydown(index: number, e: KeyboardEvent) {
   e.preventDefault()
   emit('update:modelValue', r.parts)
   typed.value = r.typed
+
+  if (r.exitForward) {
+    // 先写回当前段显示，再交给父级跳到下一组（如日 → 时）
+    const cur = els.value[index]
+    if (cur) cur.value = r.parts[index] ?? ''
+    emit('exitForward')
+    return
+  }
+  if (r.exitBackward) {
+    emit('exitBackward')
+    return
+  }
+
   // 每段是独立 input：滚位后选中该段全文；跳段则 focus 下一段。
   // 同步写 DOM，避免等 Vue :value patch 时把光标甩到该框末尾却未选中。
   const target = els.value[r.segment]

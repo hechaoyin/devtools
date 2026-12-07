@@ -96,6 +96,18 @@ describe('segmentedField', () => {
     expect(r.segment).toBe(2)
   })
 
+  it('日段输满或跳段键应 exitForward（供跳到时）', () => {
+    const full = handleSegmentKey(['2026', '12', '0'], DATE_LAYOUT, 2, 1, '7', ['-', 'Enter'])
+    expect(full.exitForward).toBe(true)
+    expect(full.parts[2]).toBe('07')
+
+    const viaKey = handleSegmentKey(['2026', '12', '07'], DATE_LAYOUT, 2, 0, '-', ['-', 'Enter'])
+    expect(viaKey.exitForward).toBe(true)
+
+    const viaEnter = handleSegmentKey(['2026', '12', '07'], DATE_LAYOUT, 2, 0, 'Enter', ['-', 'Enter'])
+    expect(viaEnter.exitForward).toBe(true)
+  })
+
   it('时间段同理：冒号跳段', () => {
     let parts = ['00', '02', '34']
     let segment = 0
