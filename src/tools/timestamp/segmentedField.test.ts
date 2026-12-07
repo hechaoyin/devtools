@@ -31,10 +31,26 @@ describe('segmentedField', () => {
     expect(formatParts(['0', '2', '34'], TIME_LAYOUT)).toBe('00:02:34')
   })
 
-  it('段选区范围', () => {
+  it('段选区范围（滚位时选区应落在当前段，而非整框末尾 10）', () => {
     expect(segmentRange(DATE_LAYOUT, 0)).toEqual({ start: 0, end: 4 })
     expect(segmentRange(DATE_LAYOUT, 1)).toEqual({ start: 5, end: 7 })
     expect(segmentRange(DATE_LAYOUT, 2)).toEqual({ start: 8, end: 10 })
+    // 年段内连续输入：选区始终是 0–4，不会是末尾
+    let parts = ['2026', '12', '07']
+    let segment = 0
+    let typed = 0
+    for (const key of ['2', '0', '2']) {
+      const r = handleSegmentKey(parts, DATE_LAYOUT, segment, typed, key, ['-', 'Enter'])
+      parts = r.parts
+      segment = r.segment
+      typed = r.typed
+      expect(segment).toBe(0)
+      expect(segmentRange(DATE_LAYOUT, segment)).toEqual({ start: 0, end: 4 })
+    }
+    // 满 4 位才跳到月段 5–7
+    const r = handleSegmentKey(parts, DATE_LAYOUT, segment, typed, '6', ['-', 'Enter'])
+    expect(r.segment).toBe(1)
+    expect(segmentRange(DATE_LAYOUT, r.segment)).toEqual({ start: 5, end: 7 })
     expect(segmentAtCaret(DATE_LAYOUT, 0)).toBe(0)
     expect(segmentAtCaret(DATE_LAYOUT, 4)).toBe(0)
     expect(segmentAtCaret(DATE_LAYOUT, 5)).toBe(1)

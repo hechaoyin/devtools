@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import { useClock } from '@/lib/useClock'
 import { Calendar, Check, Clock, Copy } from 'lucide-vue-next'
@@ -110,20 +110,59 @@ function selectSegment(
 ) {
   if (!el) return
   const { start, end } = segmentRange(layout, index)
+  // 选中当前段；部分环境需要先 focus 才能稳住选区
+  if (document.activeElement !== el) el.focus({ preventScroll: true })
   el.setSelectionRange(start, end)
+}
+
+/** Vue 写入 :value 会把光标甩到整框末尾；同步写 DOM 并在 patch/rAF 后再恢复段选区 */
+function restoreSegmentSelection(
+  el: HTMLInputElement | null,
+  layout: FieldLayout,
+  index: number,
+  formatted: string,
+) {
+  if (el) {
+    if (el.value !== formatted) el.value = formatted
+    selectSegment(el, layout, index)
+  }
+  nextTick(() => {
+    selectSegment(el, layout, index)
+    requestAnimationFrame(() => selectSegment(el, layout, index))
+  })
 }
 
 function applyDateSelection(index: number, resetTyped: boolean) {
   dateSeg.value = index
   if (resetTyped) dateTyped.value = 0
-  nextTick(() => selectSegment(dateInputEl.value, DATE_LAYOUT, index))
+  restoreSegmentSelection(dateInputEl.value, DATE_LAYOUT, index, datePart.value)
 }
 
 function applyTimeSelection(index: number, resetTyped: boolean) {
   timeSeg.value = index
   if (resetTyped) timeTyped.value = 0
-  nextTick(() => selectSegment(timeInputEl.value, TIME_LAYOUT, index))
+  restoreSegmentSelection(timeInputEl.value, TIME_LAYOUT, index, timePart.value)
 }
+
+// 值被 Vue patch 后若仍聚焦，强制把选区拉回当前段（避免停在整框末尾）
+watch(
+  [datePart, dateSeg],
+  () => {
+    const el = dateInputEl.value
+    if (!el || document.activeElement !== el) return
+    selectSegment(el, DATE_LAYOUT, dateSeg.value)
+  },
+  { flush: 'post' },
+)
+watch(
+  [timePart, timeSeg],
+  () => {
+    const el = timeInputEl.value
+    if (!el || document.activeElement !== el) return
+    selectSegment(el, TIME_LAYOUT, timeSeg.value)
+  },
+  { flush: 'post' },
+)
 
 function onDateKeydown(e: KeyboardEvent) {
   const r = handleSegmentKey(
@@ -139,7 +178,12 @@ function onDateKeydown(e: KeyboardEvent) {
   dateParts.value = r.parts
   dateSeg.value = r.segment
   dateTyped.value = r.typed
-  nextTick(() => selectSegment(dateInputEl.value, DATE_LAYOUT, r.segment))
+  restoreSegmentSelection(
+    dateInputEl.value,
+    DATE_LAYOUT,
+    r.segment,
+    formatParts(r.parts, DATE_LAYOUT),
+  )
 }
 
 function onTimeKeydown(e: KeyboardEvent) {
@@ -156,17 +200,37 @@ function onTimeKeydown(e: KeyboardEvent) {
   timeParts.value = r.parts
   timeSeg.value = r.segment
   timeTyped.value = r.typed
-  nextTick(() => selectSegment(timeInputEl.value, TIME_LAYOUT, r.segment))
+  restoreSegmentSelection(
+    timeInputEl.value,
+    TIME_LAYOUT,
+    r.segment,
+    formatParts(r.parts, TIME_LAYOUT),
+  )
 }
 
-function onDateClick() {
+/** 鼠标聚焦时 focus 与 mouseup 会抢选区；mousedown 期间跳过 focus 恢复 */
+const datePointerDown = ref(false)
+const timePointerDown = ref(false)
+
+function onDateMouseDown() {
+  datePointerDown.value = true
+}
+
+function onTimeMouseDown() {
+  timePointerDown.value = true
+}
+
+/** 用 mouseup：浏览器在 click 阶段还会改光标，会盖掉 keydown 里设的段选区 */
+function onDateMouseUp() {
+  datePointerDown.value = false
   const el = dateInputEl.value
   if (!el) return
   const caret = el.selectionStart ?? 0
   applyDateSelection(segmentAtCaret(DATE_LAYOUT, caret), true)
 }
 
-function onTimeClick() {
+function onTimeMouseUp() {
+  timePointerDown.value = false
   const el = timeInputEl.value
   if (!el) return
   const caret = el.selectionStart ?? 0
@@ -174,11 +238,21 @@ function onTimeClick() {
 }
 
 function onDateFocus() {
+  if (datePointerDown.value) return
   applyDateSelection(dateSeg.value, true)
 }
 
 function onTimeFocus() {
+  if (timePointerDown.value) return
   applyTimeSelection(timeSeg.value, true)
+}
+
+function onSegmentBeforeInput(e: Event) {
+  // 键入由 keydown 处理；阻止浏览器默认插入/删除，否则会把光标甩到整框末尾。
+  // 粘贴走 @paste，这里放行 insertFromPaste。
+  const ie = e as InputEvent
+  if (ie.inputType === 'insertFromPaste' || ie.inputType === 'insertFromDrop') return
+  e.preventDefault()
 }
 
 function onDatePaste(e: ClipboardEvent) {
@@ -356,7 +430,9 @@ function onTimePicked(e: Event) {
               data-testid="date-input"
               spellcheck="false"
               @keydown="onDateKeydown"
-              @click="onDateClick"
+              @beforeinput="onSegmentBeforeInput"
+              @mousedown="onDateMouseDown"
+              @mouseup="onDateMouseUp"
               @focus="onDateFocus"
               @paste="onDatePaste"
             />
@@ -382,7 +458,9 @@ function onTimePicked(e: Event) {
               data-testid="time-input"
               spellcheck="false"
               @keydown="onTimeKeydown"
-              @click="onTimeClick"
+              @beforeinput="onSegmentBeforeInput"
+              @mousedown="onTimeMouseDown"
+              @mouseup="onTimeMouseUp"
               @focus="onTimeFocus"
               @paste="onTimePaste"
             />
