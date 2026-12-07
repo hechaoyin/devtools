@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import { useClock } from '@/lib/useClock'
 import { Calendar, Check, Clock, Copy } from 'lucide-vue-next'
@@ -16,16 +16,8 @@ import {
   ZONES,
   type TimeUnit,
 } from './logic'
-import {
-  DATE_LAYOUT,
-  TIME_LAYOUT,
-  formatParts,
-  handleSegmentKey,
-  parseParts,
-  segmentAtCaret,
-  segmentRange,
-  type FieldLayout,
-} from './segmentedField'
+import { DATE_LAYOUT, TIME_LAYOUT, formatParts, parseParts } from './segmentedField'
+import SegmentedInputs from './SegmentedInputs.vue'
 
 const now = useClock()
 const { copy, copied } = useClipboard({ copiedDuring: 1200 })
@@ -68,7 +60,7 @@ const tsRows = computed(() => {
   ]
 })
 
-// 日期 → 时间戳（分段滚位输入）
+// 日期 → 时间戳（每段独立输入框，避免单框光标被甩到末尾）
 const pad = (n: number) => String(n).padStart(2, '0')
 const initial = new Date()
 const dateParts = ref(
@@ -83,12 +75,8 @@ const timeParts = ref(
     TIME_LAYOUT,
   ),
 )
-const dateSeg = ref(0)
-const dateTyped = ref(0)
-const timeSeg = ref(0)
-const timeTyped = ref(0)
-const dateInputEl = ref<HTMLInputElement | null>(null)
-const timeInputEl = ref<HTMLInputElement | null>(null)
+const dateSegInputs = ref<{ focusSegment: (i: number) => void } | null>(null)
+const timeSegInputs = ref<{ focusSegment: (i: number) => void } | null>(null)
 const inZoneId = ref('local')
 
 const datePart = computed(() => formatParts(dateParts.value, DATE_LAYOUT))
@@ -103,215 +91,30 @@ function useNowTs() {
   tsInput.value = String(Math.floor(Date.now() / 1000))
 }
 
-function selectSegment(
-  el: HTMLInputElement | null,
-  layout: FieldLayout,
-  index: number,
-) {
-  if (!el) return
-  const { start, end } = segmentRange(layout, index)
-  // 选中当前段；部分环境需要先 focus 才能稳住选区
-  if (document.activeElement !== el) el.focus({ preventScroll: true })
-  el.setSelectionRange(start, end)
-}
-
-/** Vue 写入 :value 会把光标甩到整框末尾；同步写 DOM 并在 patch/rAF 后再恢复段选区 */
-function restoreSegmentSelection(
-  el: HTMLInputElement | null,
-  layout: FieldLayout,
-  index: number,
-  formatted: string,
-) {
-  if (el) {
-    if (el.value !== formatted) el.value = formatted
-    selectSegment(el, layout, index)
-  }
-  nextTick(() => {
-    selectSegment(el, layout, index)
-    requestAnimationFrame(() => selectSegment(el, layout, index))
-  })
-}
-
-function applyDateSelection(index: number, resetTyped: boolean) {
-  dateSeg.value = index
-  if (resetTyped) dateTyped.value = 0
-  restoreSegmentSelection(dateInputEl.value, DATE_LAYOUT, index, datePart.value)
-}
-
-function applyTimeSelection(index: number, resetTyped: boolean) {
-  timeSeg.value = index
-  if (resetTyped) timeTyped.value = 0
-  restoreSegmentSelection(timeInputEl.value, TIME_LAYOUT, index, timePart.value)
-}
-
-// 值被 Vue patch 后若仍聚焦，强制把选区拉回当前段（避免停在整框末尾）
-watch(
-  [datePart, dateSeg],
-  () => {
-    const el = dateInputEl.value
-    if (!el || document.activeElement !== el) return
-    selectSegment(el, DATE_LAYOUT, dateSeg.value)
-  },
-  { flush: 'post' },
-)
-watch(
-  [timePart, timeSeg],
-  () => {
-    const el = timeInputEl.value
-    if (!el || document.activeElement !== el) return
-    selectSegment(el, TIME_LAYOUT, timeSeg.value)
-  },
-  { flush: 'post' },
-)
-
-function onDateKeydown(e: KeyboardEvent) {
-  const r = handleSegmentKey(
-    dateParts.value,
-    DATE_LAYOUT,
-    dateSeg.value,
-    dateTyped.value,
-    e.key,
-    ['-', 'Enter'],
-  )
-  if (!r.handled) return
-  e.preventDefault()
-  dateParts.value = r.parts
-  dateSeg.value = r.segment
-  dateTyped.value = r.typed
-  restoreSegmentSelection(
-    dateInputEl.value,
-    DATE_LAYOUT,
-    r.segment,
-    formatParts(r.parts, DATE_LAYOUT),
-  )
-}
-
-function onTimeKeydown(e: KeyboardEvent) {
-  const r = handleSegmentKey(
-    timeParts.value,
-    TIME_LAYOUT,
-    timeSeg.value,
-    timeTyped.value,
-    e.key,
-    [':', 'Enter'],
-  )
-  if (!r.handled) return
-  e.preventDefault()
-  timeParts.value = r.parts
-  timeSeg.value = r.segment
-  timeTyped.value = r.typed
-  restoreSegmentSelection(
-    timeInputEl.value,
-    TIME_LAYOUT,
-    r.segment,
-    formatParts(r.parts, TIME_LAYOUT),
-  )
-}
-
-/** 鼠标聚焦时 focus 与 mouseup 会抢选区；mousedown 期间跳过 focus 恢复 */
-const datePointerDown = ref(false)
-const timePointerDown = ref(false)
-
-function onDateMouseDown() {
-  datePointerDown.value = true
-}
-
-function onTimeMouseDown() {
-  timePointerDown.value = true
-}
-
-/** 用 mouseup：浏览器在 click 阶段还会改光标，会盖掉 keydown 里设的段选区 */
-function onDateMouseUp() {
-  datePointerDown.value = false
-  const el = dateInputEl.value
-  if (!el) return
-  const caret = el.selectionStart ?? 0
-  applyDateSelection(segmentAtCaret(DATE_LAYOUT, caret), true)
-}
-
-function onTimeMouseUp() {
-  timePointerDown.value = false
-  const el = timeInputEl.value
-  if (!el) return
-  const caret = el.selectionStart ?? 0
-  applyTimeSelection(segmentAtCaret(TIME_LAYOUT, caret), true)
-}
-
-function onDateFocus() {
-  if (datePointerDown.value) return
-  applyDateSelection(dateSeg.value, true)
-}
-
-function onTimeFocus() {
-  if (timePointerDown.value) return
-  applyTimeSelection(timeSeg.value, true)
-}
-
-function onSegmentBeforeInput(e: Event) {
-  // 键入由 keydown 处理；阻止浏览器默认插入/删除，否则会把光标甩到整框末尾。
-  // 粘贴走 @paste，这里放行 insertFromPaste。
-  const ie = e as InputEvent
-  if (ie.inputType === 'insertFromPaste' || ie.inputType === 'insertFromDrop') return
-  e.preventDefault()
-}
-
-function onDatePaste(e: ClipboardEvent) {
-  const text = e.clipboardData?.getData('text') ?? ''
+function applyPaste(text: string, prefer: 'date' | 'time') {
   const parts = parseDateTimeParts(text)
   if (parts?.hasBoth) {
-    e.preventDefault()
     dateParts.value = parseParts(parts.date, DATE_LAYOUT)
     timeParts.value = parseParts(parts.time, TIME_LAYOUT)
-    applyDateSelection(0, true)
+    dateSegInputs.value?.focusSegment(0)
     return
   }
   if (parts?.date) {
-    e.preventDefault()
     dateParts.value = parseParts(parts.date, DATE_LAYOUT)
-    applyDateSelection(0, true)
+    dateSegInputs.value?.focusSegment(0)
     return
   }
   if (parts?.time) {
-    e.preventDefault()
     timeParts.value = parseParts(parts.time, TIME_LAYOUT)
-    applyTimeSelection(0, true)
+    timeSegInputs.value?.focusSegment(0)
     return
   }
-  // 完整 8 位日期数字等
-  const parsedDate = parseParts(text, DATE_LAYOUT)
-  if (text.replace(/\D/g, '').length > 0) {
-    e.preventDefault()
-    dateParts.value = parsedDate
-    applyDateSelection(0, true)
-  }
-}
-
-function onTimePaste(e: ClipboardEvent) {
-  const text = e.clipboardData?.getData('text') ?? ''
-  const parts = parseDateTimeParts(text)
-  if (parts?.hasBoth) {
-    e.preventDefault()
-    dateParts.value = parseParts(parts.date, DATE_LAYOUT)
-    timeParts.value = parseParts(parts.time, TIME_LAYOUT)
-    applyTimeSelection(0, true)
-    return
-  }
-  if (parts?.time) {
-    e.preventDefault()
-    timeParts.value = parseParts(parts.time, TIME_LAYOUT)
-    applyTimeSelection(0, true)
-    return
-  }
-  if (parts?.date) {
-    e.preventDefault()
-    dateParts.value = parseParts(parts.date, DATE_LAYOUT)
-    applyDateSelection(0, true)
-    return
-  }
-  if (text.replace(/\D/g, '').length > 0) {
-    e.preventDefault()
+  if (prefer === 'date') {
+    dateParts.value = parseParts(text, DATE_LAYOUT)
+    dateSegInputs.value?.focusSegment(0)
+  } else {
     timeParts.value = parseParts(text, TIME_LAYOUT)
-    applyTimeSelection(0, true)
+    timeSegInputs.value?.focusSegment(0)
   }
 }
 
@@ -341,7 +144,7 @@ function onDatePicked(e: Event) {
   const v = (e.target as HTMLInputElement).value
   if (!v) return
   dateParts.value = parseParts(v, DATE_LAYOUT)
-  applyDateSelection(0, true)
+  dateSegInputs.value?.focusSegment(0)
 }
 
 function onTimePicked(e: Event) {
@@ -349,7 +152,7 @@ function onTimePicked(e: Event) {
   if (!v) return
   const normalized = /^\d{2}:\d{2}:\d{2}$/.test(v) ? v : `${v}:00`.slice(0, 8)
   timeParts.value = parseParts(normalized, TIME_LAYOUT)
-  applyTimeSelection(0, true)
+  timeSegInputs.value?.focusSegment(0)
 }
 </script>
 
@@ -422,19 +225,13 @@ function onTimePicked(e: Event) {
         <h4>日期 → 时间戳</h4>
         <div class="line">
           <div class="field-with-picker">
-            <input
-              ref="dateInputEl"
-              :value="datePart"
-              class="field mono"
-              placeholder="YYYY-MM-DD"
-              data-testid="date-input"
-              spellcheck="false"
-              @keydown="onDateKeydown"
-              @beforeinput="onSegmentBeforeInput"
-              @mousedown="onDateMouseDown"
-              @mouseup="onDateMouseUp"
-              @focus="onDateFocus"
-              @paste="onDatePaste"
+            <SegmentedInputs
+              ref="dateSegInputs"
+              v-model="dateParts"
+              :layout="DATE_LAYOUT"
+              :advance-keys="['-', 'Enter']"
+              testid="date-input"
+              @paste-text="(t) => applyPaste(t, 'date')"
             />
             <button class="btn btn-icon picker-btn" type="button" title="选择日期" data-testid="date-picker-btn" @click="openDatePicker">
               <Calendar :size="13" />
@@ -450,19 +247,13 @@ function onTimePicked(e: Event) {
             />
           </div>
           <div class="field-with-picker">
-            <input
-              ref="timeInputEl"
-              :value="timePart"
-              class="field mono"
-              placeholder="HH:mm:ss"
-              data-testid="time-input"
-              spellcheck="false"
-              @keydown="onTimeKeydown"
-              @beforeinput="onSegmentBeforeInput"
-              @mousedown="onTimeMouseDown"
-              @mouseup="onTimeMouseUp"
-              @focus="onTimeFocus"
-              @paste="onTimePaste"
+            <SegmentedInputs
+              ref="timeSegInputs"
+              v-model="timeParts"
+              :layout="TIME_LAYOUT"
+              :advance-keys="[':', 'Enter']"
+              testid="time-input"
+              @paste-text="(t) => applyPaste(t, 'time')"
             />
             <button class="btn btn-icon picker-btn" type="button" title="选择时间" data-testid="time-picker-btn" @click="openTimePicker">
               <Clock :size="13" />
@@ -541,9 +332,6 @@ h4 {
   align-items: center;
   flex: 1;
   min-width: 140px;
-}
-.field-with-picker .field {
-  padding-right: 30px;
 }
 .picker-btn {
   position: absolute;
