@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import { useClock } from '@/lib/useClock'
 import { Calendar, Check, Clock, Copy } from 'lucide-vue-next'
@@ -8,17 +8,24 @@ import {
   formatDate,
   formatIso,
   formatOffset,
-  extractDigits,
   parseDateString,
   parseDateTimeParts,
   relativeTime,
-  segmentDateDigits,
-  segmentTimeDigits,
   timestampToDate,
   zoneOffset,
   ZONES,
   type TimeUnit,
 } from './logic'
+import {
+  DATE_LAYOUT,
+  TIME_LAYOUT,
+  formatParts,
+  handleSegmentKey,
+  parseParts,
+  segmentAtCaret,
+  segmentRange,
+  type FieldLayout,
+} from './segmentedField'
 
 const now = useClock()
 const { copy, copied } = useClipboard({ copiedDuring: 1200 })
@@ -61,21 +68,32 @@ const tsRows = computed(() => {
   ]
 })
 
-// 日期 → 时间戳（日期 / 时间分字段）
+// 日期 → 时间戳（分段滚位输入）
 const pad = (n: number) => String(n).padStart(2, '0')
 const initial = new Date()
-const datePart = ref(
-  `${initial.getFullYear()}-${pad(initial.getMonth() + 1)}-${pad(initial.getDate())}`,
+const dateParts = ref(
+  parseParts(
+    `${initial.getFullYear()}-${pad(initial.getMonth() + 1)}-${pad(initial.getDate())}`,
+    DATE_LAYOUT,
+  ),
 )
-const timePart = ref(`${pad(initial.getHours())}:${pad(initial.getMinutes())}:${pad(initial.getSeconds())}`)
+const timeParts = ref(
+  parseParts(
+    `${pad(initial.getHours())}:${pad(initial.getMinutes())}:${pad(initial.getSeconds())}`,
+    TIME_LAYOUT,
+  ),
+)
+const dateSeg = ref(0)
+const dateTyped = ref(0)
+const timeSeg = ref(0)
+const timeTyped = ref(0)
+const dateInputEl = ref<HTMLInputElement | null>(null)
+const timeInputEl = ref<HTMLInputElement | null>(null)
 const inZoneId = ref('local')
 
-const dateInput = computed(() => {
-  const d = datePart.value.trim()
-  const t = timePart.value.trim()
-  if (!d) return ''
-  return t ? `${d} ${t}` : d
-})
+const datePart = computed(() => formatParts(dateParts.value, DATE_LAYOUT))
+const timePart = computed(() => formatParts(timeParts.value, TIME_LAYOUT))
+const dateInput = computed(() => `${datePart.value} ${timePart.value}`)
 const parsed = computed(() => parseDateString(dateInput.value, zoneOf(inZoneId.value)))
 
 const datePickerEl = ref<HTMLInputElement | null>(null)
@@ -85,14 +103,82 @@ function useNowTs() {
   tsInput.value = String(Math.floor(Date.now() / 1000))
 }
 
-function onDateTyped(e: Event) {
-  const el = e.target as HTMLInputElement
-  datePart.value = segmentDateDigits(el.value)
+function selectSegment(
+  el: HTMLInputElement | null,
+  layout: FieldLayout,
+  index: number,
+) {
+  if (!el) return
+  const { start, end } = segmentRange(layout, index)
+  el.setSelectionRange(start, end)
 }
 
-function onTimeTyped(e: Event) {
-  const el = e.target as HTMLInputElement
-  timePart.value = segmentTimeDigits(el.value)
+function applyDateSelection(index: number, resetTyped: boolean) {
+  dateSeg.value = index
+  if (resetTyped) dateTyped.value = 0
+  nextTick(() => selectSegment(dateInputEl.value, DATE_LAYOUT, index))
+}
+
+function applyTimeSelection(index: number, resetTyped: boolean) {
+  timeSeg.value = index
+  if (resetTyped) timeTyped.value = 0
+  nextTick(() => selectSegment(timeInputEl.value, TIME_LAYOUT, index))
+}
+
+function onDateKeydown(e: KeyboardEvent) {
+  const r = handleSegmentKey(
+    dateParts.value,
+    DATE_LAYOUT,
+    dateSeg.value,
+    dateTyped.value,
+    e.key,
+    ['-', 'Enter'],
+  )
+  if (!r.handled) return
+  e.preventDefault()
+  dateParts.value = r.parts
+  dateSeg.value = r.segment
+  dateTyped.value = r.typed
+  nextTick(() => selectSegment(dateInputEl.value, DATE_LAYOUT, r.segment))
+}
+
+function onTimeKeydown(e: KeyboardEvent) {
+  const r = handleSegmentKey(
+    timeParts.value,
+    TIME_LAYOUT,
+    timeSeg.value,
+    timeTyped.value,
+    e.key,
+    [':', 'Enter'],
+  )
+  if (!r.handled) return
+  e.preventDefault()
+  timeParts.value = r.parts
+  timeSeg.value = r.segment
+  timeTyped.value = r.typed
+  nextTick(() => selectSegment(timeInputEl.value, TIME_LAYOUT, r.segment))
+}
+
+function onDateClick() {
+  const el = dateInputEl.value
+  if (!el) return
+  const caret = el.selectionStart ?? 0
+  applyDateSelection(segmentAtCaret(DATE_LAYOUT, caret), true)
+}
+
+function onTimeClick() {
+  const el = timeInputEl.value
+  if (!el) return
+  const caret = el.selectionStart ?? 0
+  applyTimeSelection(segmentAtCaret(TIME_LAYOUT, caret), true)
+}
+
+function onDateFocus() {
+  applyDateSelection(dateSeg.value, true)
+}
+
+function onTimeFocus() {
+  applyTimeSelection(timeSeg.value, true)
 }
 
 function onDatePaste(e: ClipboardEvent) {
@@ -100,24 +186,30 @@ function onDatePaste(e: ClipboardEvent) {
   const parts = parseDateTimeParts(text)
   if (parts?.hasBoth) {
     e.preventDefault()
-    datePart.value = parts.date
-    timePart.value = parts.time
+    dateParts.value = parseParts(parts.date, DATE_LAYOUT)
+    timeParts.value = parseParts(parts.time, TIME_LAYOUT)
+    applyDateSelection(0, true)
     return
   }
   if (parts?.date) {
     e.preventDefault()
-    datePart.value = parts.date
+    dateParts.value = parseParts(parts.date, DATE_LAYOUT)
+    applyDateSelection(0, true)
     return
   }
   if (parts?.time) {
     e.preventDefault()
-    timePart.value = parts.time
+    timeParts.value = parseParts(parts.time, TIME_LAYOUT)
+    applyTimeSelection(0, true)
     return
   }
-  const digits = extractDigits(text, 8)
-  if (!digits) return
-  e.preventDefault()
-  datePart.value = segmentDateDigits(digits)
+  // 完整 8 位日期数字等
+  const parsedDate = parseParts(text, DATE_LAYOUT)
+  if (text.replace(/\D/g, '').length > 0) {
+    e.preventDefault()
+    dateParts.value = parsedDate
+    applyDateSelection(0, true)
+  }
 }
 
 function onTimePaste(e: ClipboardEvent) {
@@ -125,30 +217,34 @@ function onTimePaste(e: ClipboardEvent) {
   const parts = parseDateTimeParts(text)
   if (parts?.hasBoth) {
     e.preventDefault()
-    datePart.value = parts.date
-    timePart.value = parts.time
+    dateParts.value = parseParts(parts.date, DATE_LAYOUT)
+    timeParts.value = parseParts(parts.time, TIME_LAYOUT)
+    applyTimeSelection(0, true)
     return
   }
   if (parts?.time) {
     e.preventDefault()
-    timePart.value = parts.time
+    timeParts.value = parseParts(parts.time, TIME_LAYOUT)
+    applyTimeSelection(0, true)
     return
   }
   if (parts?.date) {
     e.preventDefault()
-    datePart.value = parts.date
+    dateParts.value = parseParts(parts.date, DATE_LAYOUT)
+    applyDateSelection(0, true)
     return
   }
-  const digits = extractDigits(text, 6)
-  if (!digits) return
-  e.preventDefault()
-  timePart.value = segmentTimeDigits(digits)
+  if (text.replace(/\D/g, '').length > 0) {
+    e.preventDefault()
+    timeParts.value = parseParts(text, TIME_LAYOUT)
+    applyTimeSelection(0, true)
+  }
 }
 
 function openDatePicker() {
   const el = datePickerEl.value
   if (!el) return
-  el.value = /^\d{4}-\d{2}-\d{2}$/.test(datePart.value) ? datePart.value : ''
+  el.value = datePart.value
   try {
     el.showPicker()
   } catch {
@@ -159,11 +255,7 @@ function openDatePicker() {
 function openTimePicker() {
   const el = timePickerEl.value
   if (!el) return
-  el.value = /^\d{2}:\d{2}:\d{2}$/.test(timePart.value)
-    ? timePart.value
-    : /^\d{2}:\d{2}$/.test(timePart.value)
-      ? `${timePart.value}:00`
-      : ''
+  el.value = timePart.value
   try {
     el.showPicker()
   } catch {
@@ -173,14 +265,17 @@ function openTimePicker() {
 
 function onDatePicked(e: Event) {
   const v = (e.target as HTMLInputElement).value
-  if (v) datePart.value = v
+  if (!v) return
+  dateParts.value = parseParts(v, DATE_LAYOUT)
+  applyDateSelection(0, true)
 }
 
 function onTimePicked(e: Event) {
   const v = (e.target as HTMLInputElement).value
   if (!v) return
-  // type=time 可能返回 HH:mm 或 HH:mm:ss
-  timePart.value = /^\d{2}:\d{2}:\d{2}$/.test(v) ? v : `${v}:00`.slice(0, 8)
+  const normalized = /^\d{2}:\d{2}:\d{2}$/.test(v) ? v : `${v}:00`.slice(0, 8)
+  timeParts.value = parseParts(normalized, TIME_LAYOUT)
+  applyTimeSelection(0, true)
 }
 </script>
 
@@ -254,12 +349,15 @@ function onTimePicked(e: Event) {
         <div class="line">
           <div class="field-with-picker">
             <input
+              ref="dateInputEl"
               :value="datePart"
               class="field mono"
               placeholder="YYYY-MM-DD"
               data-testid="date-input"
               spellcheck="false"
-              @input="onDateTyped"
+              @keydown="onDateKeydown"
+              @click="onDateClick"
+              @focus="onDateFocus"
               @paste="onDatePaste"
             />
             <button class="btn btn-icon picker-btn" type="button" title="选择日期" data-testid="date-picker-btn" @click="openDatePicker">
@@ -277,12 +375,15 @@ function onTimePicked(e: Event) {
           </div>
           <div class="field-with-picker">
             <input
+              ref="timeInputEl"
               :value="timePart"
               class="field mono"
               placeholder="HH:mm:ss"
               data-testid="time-input"
               spellcheck="false"
-              @input="onTimeTyped"
+              @keydown="onTimeKeydown"
+              @click="onTimeClick"
+              @focus="onTimeFocus"
               @paste="onTimePaste"
             />
             <button class="btn btn-icon picker-btn" type="button" title="选择时间" data-testid="time-picker-btn" @click="openTimePicker">

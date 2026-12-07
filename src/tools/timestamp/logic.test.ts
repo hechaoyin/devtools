@@ -73,17 +73,9 @@ describe('timestamp logic', () => {
     expect(relativeTime(new Date(now.getTime() + 1000), now)).toBe('刚刚')
   })
 
-  it('日期数字自动分段', () => {
-    expect(segmentDateDigits('2026')).toBe('2026')
-    expect(segmentDateDigits('202612')).toBe('2026-12')
+  it('完整数字串格式化为日期/时间（仅用于粘贴整值）', () => {
     expect(segmentDateDigits('20261207')).toBe('2026-12-07')
     expect(segmentDateDigits('2026-12-07')).toBe('2026-12-07')
-    expect(segmentDateDigits('2026120799')).toBe('2026-12-07')
-  })
-
-  it('时间数字自动分段', () => {
-    expect(segmentTimeDigits('00')).toBe('00')
-    expect(segmentTimeDigits('0002')).toBe('00:02')
     expect(segmentTimeDigits('000234')).toBe('00:02:34')
     expect(segmentTimeDigits('00:02:34')).toBe('00:02:34')
   })
