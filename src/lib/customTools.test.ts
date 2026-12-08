@@ -4,6 +4,7 @@ import {
   buildSandboxDoc,
   CODE_SANDBOX,
   draftToTool,
+  inferCodeSlotFromFileName,
   normalizeUrl,
   parseConfig,
   URL_SANDBOX,
@@ -43,6 +44,17 @@ describe('沙箱', () => {
     expect(doc).toContain('Content-Security-Policy')
     expect(doc).toContain('<b>x</b>')
     expect(doc.match(/<\/script>/g)).toHaveLength(1)
+  })
+})
+
+describe('inferCodeSlotFromFileName', () => {
+  it('按后缀映射到 html/css/js', () => {
+    expect(inferCodeSlotFromFileName('widget.html')).toBe('html')
+    expect(inferCodeSlotFromFileName('a/b/style.CSS')).toBe('css')
+    expect(inferCodeSlotFromFileName('app.mjs')).toBe('js')
+    expect(inferCodeSlotFromFileName('x.ts')).toBe('js')
+    expect(inferCodeSlotFromFileName('readme.txt')).toBeNull()
+    expect(inferCodeSlotFromFileName('noext')).toBeNull()
   })
 })
 

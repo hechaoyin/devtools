@@ -124,7 +124,23 @@ export function buildConfig(state: { order: string[]; pinned: string[]; customTo
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined)
-const MAX_CODE = 500_000
+/** 自定义代码各字段与导入文件的大小上限（字节） */
+export const CODE_MAX_BYTES = 500_000
+const MAX_CODE = CODE_MAX_BYTES
+
+export type CodeSlot = 'html' | 'css' | 'js'
+
+/** 按文件名后缀推断导入到哪个编辑页签；无法识别时返回 null（由调用方回落到当前页签） */
+export function inferCodeSlotFromFileName(fileName: string): CodeSlot | null {
+  const base = fileName.trim().split(/[/\\]/).pop() ?? ''
+  const dot = base.lastIndexOf('.')
+  if (dot < 0) return null
+  const ext = base.slice(dot + 1).toLowerCase()
+  if (ext === 'html' || ext === 'htm') return 'html'
+  if (ext === 'css') return 'css'
+  if (ext === 'js' || ext === 'mjs' || ext === 'cjs' || ext === 'jsx' || ext === 'ts' || ext === 'tsx') return 'js'
+  return null
+}
 
 function sanitizeTool(raw: unknown, currentOrigin?: string): CustomTool | null {
   if (!raw || typeof raw !== 'object') return null

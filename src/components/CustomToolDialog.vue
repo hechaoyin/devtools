@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { watchDebounced } from '@vueuse/core'
+import { Upload } from 'lucide-vue-next'
 import AppIcon from './AppIcon.vue'
 import CodeEditor from './CodeEditor.vue'
 import { COLOR_IDS, resolveColor } from '@/lib/colors'
 import {
   buildSandboxDoc,
+  CODE_MAX_BYTES,
   CODE_SANDBOX,
   CODE_TEMPLATE,
   draftToTool,
+  inferCodeSlotFromFileName,
   toolToDraft,
   validateDraft,
+  type CodeSlot,
   type CustomToolDraft,
 } from '@/lib/customTools'
 import type { CustomTool } from '@/types'
@@ -30,17 +34,48 @@ const draft = reactive<CustomToolDraft>(
         ...(props.initialType === 'code' ? CODE_TEMPLATE : { html: CODE_TEMPLATE.html, css: CODE_TEMPLATE.css, js: CODE_TEMPLATE.js }),
       },
 )
-const codeTab = ref<'html' | 'css' | 'js'>('html')
+const codeTab = ref<CodeSlot>('html')
 const errors = ref<Record<string, string>>({})
 const previewDoc = ref(buildSandboxDoc(draft))
 watchDebounced(() => [draft.html, draft.css, draft.js], () => (previewDoc.value = buildSandboxDoc(draft)), { debounce: 350 })
 const previewKey = ref(0)
+const codeFileInput = ref<HTMLInputElement | null>(null)
+const importHint = ref('')
 
 function submit() {
   const r = validateDraft(draft, location.origin)
   errors.value = r.errors
   if (Object.keys(r.errors).length) return
   emit('save', draftToTool(draft, r.url, props.tool))
+}
+
+async function onImportCodeFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  importHint.value = ''
+  if (!file) return
+  if (file.size > CODE_MAX_BYTES) {
+    errors.value = { ...errors.value, code: `文件过大（上限 ${Math.floor(CODE_MAX_BYTES / 1000)}KB）` }
+    return
+  }
+  const slot = inferCodeSlotFromFileName(file.name) ?? codeTab.value
+  let text: string
+  try {
+    text = await file.text()
+  } catch {
+    errors.value = { ...errors.value, code: '读取文件失败' }
+    return
+  }
+  const current = (draft[slot] ?? '').trim()
+  if (current && !confirm(`将覆盖当前 ${slot.toUpperCase()} 编辑内容，继续吗？`)) return
+  draft[slot] = text
+  codeTab.value = slot
+  if (errors.value.code) {
+    const { code: _c, ...rest } = errors.value
+    errors.value = rest
+  }
+  importHint.value = `已导入到 ${slot.toUpperCase()}：${file.name}`
 }
 </script>
 
@@ -99,10 +134,23 @@ function submit() {
       <template v-else>
         <div class="code-area">
           <div class="code-col">
-            <div class="seg small">
-              <button v-for="t in (['html', 'css', 'js'] as const)" :key="t" type="button" :class="{ active: codeTab === t }" @click="codeTab = t">
-                {{ t.toUpperCase() }}
+            <div class="code-toolbar">
+              <div class="seg small">
+                <button v-for="t in (['html', 'css', 'js'] as const)" :key="t" type="button" :class="{ active: codeTab === t }" @click="codeTab = t">
+                  {{ t.toUpperCase() }}
+                </button>
+              </div>
+              <button type="button" class="btn" data-testid="custom-import-code" title="导入本地 HTML / CSS / JS 文件" @click="codeFileInput?.click()">
+                <Upload :size="13" /> 导入文件
               </button>
+              <input
+                ref="codeFileInput"
+                type="file"
+                accept=".html,.htm,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.txt,text/html,text/css,text/javascript,application/javascript"
+                hidden
+                data-testid="custom-import-input"
+                @change="onImportCodeFile"
+              />
             </div>
             <div class="editor">
               <CodeEditor
@@ -116,6 +164,7 @@ function submit() {
               />
             </div>
             <p v-if="errors.code" class="err">{{ errors.code }}</p>
+            <p v-else-if="importHint" class="hint" data-testid="custom-import-hint">{{ importHint }}</p>
           </div>
           <div class="code-col">
             <div class="preview-head">
@@ -125,7 +174,7 @@ function submit() {
             <iframe :key="previewKey" class="preview" :srcdoc="previewDoc" :sandbox="CODE_SANDBOX" title="预览" data-testid="custom-preview" />
           </div>
         </div>
-        <p class="hint">代码运行在隔离的沙箱 iframe 中（无法访问本站数据、Cookie 与存储），并受内容安全策略限制，仅允许 HTTPS 资源。</p>
+        <p class="hint">可用「导入文件」把本地 .html / .css / .js 等写入对应编辑页签。代码运行在隔离的沙箱 iframe 中（无法访问本站数据、Cookie 与存储），并受内容安全策略限制，仅允许 HTTPS 资源。</p>
       </template>
 
       <div class="foot">
@@ -237,6 +286,13 @@ h3 {
   border: 0.5px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
+}
+.code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .seg.small {
   align-self: flex-start;
